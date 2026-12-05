@@ -1,10 +1,9 @@
 {
- "name": "Survey PBB Wonosari",
+ "name": "Survey PBB",
  "short_name": "Survey PBB",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "orientation": "any",
  "background_color": "#eef4fc",
  "theme_color": "#1d4ed8",
  "lang": "id",
