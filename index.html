@@ -542,7 +542,7 @@ body.split.step .m-jump { display: none; }
 
 <script>
 /* ---------- daftar desa: tiap desa punya data, dusun, kode NOP, data lama dan gambar CAD sendiri ---------- */
-const WON_REF={d:{},nb:[],maxNo:0}, WON_GEO={o:[0,0],p:[]};
+const WON_REF={d:{},nb:[],maxNo:0}, WON_GEO={o:[0,0],p:[]}, WON_GEO2=null;
 const EMPTY_REF={d:{},nb:[],maxNo:0}, EMPTY_GEO={o:[0,0],p:[]};
 const DESA_WON={id:'kosong',kel:'BELUM ADA DESA',kec:'-',kab:'',prov:'',kk:'00.00.000.000',kpos:'',zntDef:'',nextLama:1,col:'',builtin:true,dusun:[]};
 let DESAS=[DESA_WON], DCUR=DESA_WON, K, REF, DUSUN, GEOD, GEOP=null, GEON=null, GEO2=null, GEOB=new Map(), GEOSR=new Map(), GEOG=[], GEOJ=[], GEOSL=[], GEOK=[];
@@ -951,7 +951,7 @@ async function save(){
   if(T(F.form.value)) sticky.form=F.form.value; sticky.tgl=d.tgl; sticky.tglDay=today(); saveSticky(); }
   const wasEditing=!!editing; editing=null;
   const keep=(tipe==='PECAH'&&!wasEditing); clearFields(keep); swClearDraft(); pickedManual=false; applySticky();
-  toast(wasEditing?'Perubahan disimpan':(keep?'Tersimpan. Lanjut anak pecahan berikutnya':'Tersimpan')); refresh();
+  toast(wasEditing?'Perubahan disimpan':(keep?'Tersimpan. Lanjut anak pecahan berikutnya':'Tersimpan')); refresh(); try{ if(typeof bkRemind==='function') bkRemind() }catch(e){}
   if(wasEditing&&backId){ const bid=backId; backId=null; { const ix=LISTROWS.findIndex(o=>o.id===bid); if(ix>=LISTMAX){ LISTMAX=ix+20; renderData() } } show('data'); requestAnimationFrame(()=>{const el=[...document.querySelectorAll('#list .rec')].find(x=>x.dataset.id===bid); if(el){el.scrollIntoView({block:'center'}); el.classList.add('flash'); setTimeout(()=>el.classList.remove('flash'),1800)}}); }
   else { backId=null; window.scrollTo({top:0,behavior:'smooth'}); if(document.body.classList.contains('split')){ if(document.body.classList.contains('step')){stepGo(1,true)} else { $('p-input').scrollTo({top:0,behavior:'smooth'}); try{F.nama.focus()}catch(e){} } } }
 }
@@ -1308,14 +1308,20 @@ function geoInit2(){
     g.sert.forEach(n=>{ const k=sKey(n); if(!GEOSR.has(k)) GEOSR.set(k,[]); GEOSR.get(k).push(i) }) });
   GEOG=(GEO2.g||[]).map(x=>({pts:dec2(x.p),a:x.a,b:x.b})); GEOJ=(GEO2.j||[]).map(dec2); GEOSL=(GEO2.sl||[]).map(x=>({pts:dec2(x.p),c:x.c})); GEOK=(GEO2.bk||[]).map(x=>({n:x.n,pts:dec2(x.p)}));
 }
-function geoInit(){ if(GEOP) return; GEOP=[];GEON=new Map(); GEOB=new Map(); GEOSR=new Map(); GEOG=[];GEOJ=[];GEOSL=[];GEOK=[];
-  if(GEO2&&GEO2.v===2&&Array.isArray(GEO2.b)){ geoInit2(); return }
-  GEOD.p.forEach((st,i)=>{ const [nb,lb,sq]=st.split('|'); const v=sq.split(',').map(x=>parseInt(x,36));
-    const pts=[[v[0]/100,v[1]/100]]; for(let k=2;k<v.length;k+=2){const l=pts[pts.length-1]; pts.push([l[0]+v[k]/100,l[1]+v[k+1]/100])}
-    const lc=lb.split(',').map(x=>parseInt(x,36)/100); let a=0,pr=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+function geoAddV1(skipNib,v2){ if(!GEOD||!GEOD.p) return;
+  const pip=(x,y,pts)=>{ let c=false; for(let i=0,j=pts.length-1;i<pts.length;j=i++){ const a=pts[i],b=pts[j]; if((a[1]>y)!==(b[1]>y)&&x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]) c=!c } return c };
+  GEOD.p.forEach((st,i0)=>{ const [nb,lb,sq]=st.split('|'); const nibs=nb?nb.split(' '):[]; if(skipNib&&nibs.length&&nibs.every(n=>skipNib.has(n))) return;
+    const v=sq.split(',').map(x=>parseInt(x,36)); const pts=[[v[0]/100,v[1]/100]]; for(let k=2;k<v.length;k+=2){const l=pts[pts.length-1]; pts.push([l[0]+v[k]/100,l[1]+v[k+1]/100])}
+    const lc=lb.split(',').map(x=>parseInt(x,36)/100);
+    if(v2&&v2.some(g=>lc[0]>=g.bb[0]&&lc[0]<=g.bb[2]&&lc[1]>=g.bb[1]&&lc[1]<=g.bb[3]&&pip(lc[0],lc[1],g.pts))) return;
+    let a=0,pr=0,x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
     for(let k=0;k<pts.length;k++){const p=pts[k],q=pts[(k+1)%pts.length]; a+=p[0]*q[1]-q[0]*p[1]; pr+=Math.hypot(q[0]-p[0],q[1]-p[1]); x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])}
-    const g={pts,nibs:nb?nb.split(' '):[],lab:lc,area:Math.abs(a)/2,per:pr,bb:[x0,y0,x1,y1],nb:[],nl:[],sert:[],nm:[],bt:{},bg:[],i}; GEOP.push(g);
+    const i=GEOP.length; const g={pts,nibs,lab:lc,area:Math.abs(a)/2,per:pr,bb:[x0,y0,x1,y1],nb:[],nl:[],sert:[],nm:[],bt:{},bg:[],i}; GEOP.push(g);
     g.nibs.forEach(n=>{ if(!GEON.has(n)) GEON.set(n,[]); GEON.get(n).push(i) }); });
+}
+function geoInit(){ if(GEOP) return; GEOP=[];GEON=new Map(); GEOB=new Map(); GEOSR=new Map(); GEOG=[];GEOJ=[];GEOSL=[];GEOK=[];
+  if(GEO2&&GEO2.v===2&&Array.isArray(GEO2.b)){ geoInit2(); const have=new Set(); GEOP.forEach(g=>g.nibs.forEach(n=>have.add(n))); geoAddV1(have,GEOP.slice()); return }
+  geoAddV1(null,null);
 }
 const nibTokens=v=>(T(v).match(/\d{3,5}/g)||[]).map(x=>x.padStart(5,'0'));
 const fm=(n,d)=>Number(n).toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d});
@@ -1498,9 +1504,6 @@ async function buildFormPdf(os,mode){
     fld2('No. sertifikat',o.sert,'NIB / NIBEL',o.nib);
     cbs('Jenis tanah',[['TANAH + BANGUNAN','1. Tanah + bangunan'],['KAVLING SIAP BANGUN','2. Kavling siap bangun'],['TANAH KOSONG','3. Tanah kosong'],['FASILITAS UMUM','4. Fasilitas umum']],o.jenis);
     cbs('Sub-jenis tanah',[['LAHAN BIASA','1. Lahan biasa'],['LAHAN ADA BANGUNAN','2. Lahan ada bangunan'],['LAHAN PRODUKSI PANGAN','3. Produksi pangan'],['LAHAN PETERNAKAN','4. Peternakan']],o.sub);
-    y+=3; bar('E.  TAMBAHAN SURVEY (BUKAN BAGIAN SPOP)');
-    y=section(y,'Bangunan dan berkas',[['Luas bangunan',(o.lb===''?'0':o.lb)+' m2'],['Status berkas',o.r.bset&&o.tipe!=='HAPUS'?(o.kbOk?'LENGKAP':'KURANG'):'',,o.kbOk?'1B5E20':'8A5A00'],['Berkas',o.kb],['Formulir / tgl data',[o.form,o.tgl].filter(Boolean).join('  /  ')]]);
-    y=section(y,'Keterangan',[['Keterangan',o.ket,'H',o.tipe==='HAPUS'?'B71C1C':'000000'],['Ket. manual',o.ketm]]);
     { const SW=CW, SH=PH_-M-(M+42)-24, sk=sketchPrims(o,SW,SH);
       if(sk){ newPage(); const yy=head(o,'SKETSA BIDANG  ·  skala kira-kira 1:'+sk.ratio+' (A4)'); const ox=M, oy=yy;
         rect(ox,oy,SW,SH,'FFFFFF'); stroke(ox,oy,SW,SH,'AAB4AF');
@@ -1669,7 +1672,7 @@ function skqCard(o,tag){ const toks=nibTokens(o.nib), ok=toks.length||(GEO2&&(o.
   const cap='<div class="skq-cap">'+(tag?'<span class="pill BARU">'+esc(tag)+'</span> ':'')+'<b>'+esc(o.nb||'(NOP baru belum diisi)')+'</b> · '+esc(o.nama||'(tanpa nama)')+'<br>NIB '+esc(o.nib||'-')+(o.sert?' · Sertifikat '+esc(o.sert):'')+(o.nlf?' · NOP lama '+esc(o.nlf):'')+'</div>';
   const msg=!ok?'NIB belum diisi pada data ini, sketsa tidak bisa ditampilkan.':(!sv?'Bidang ini (NOP baru / sertifikat / NIB '+esc(o.nib||'-')+') tidak ada di gambar AutoCAD desa ini.':'');
   return '<div class="skq-it">'+cap+(sv||'<div class="warns">'+msg+'</div>')+'</div>' }
-function skqVer(){ const v=$('skq-ver'), lay=$('skq-lay'); lay.hidden=!GEO2; if(!GEO2){ v.textContent=''; return } const mv=DCUR.mv||1, at=DCUR.mat; v.textContent='Peta v.'+mv+(at?' · dipasang '+fmtD(at):'')+' · '+GEO2.b.length+' bidang, '+(GEO2.g||[]).length+' bangunan'+(DCUR.mdiff?' · '+DCUR.mdiff:'')+((DCUR.mhist||[]).length?' · versi sebelumnya: '+DCUR.mhist.map(x=>'v.'+x.v).join(', '):''); document.querySelectorAll('#skq-lay [data-l]').forEach(b=>b.setAttribute('aria-pressed',SKL[b.dataset.l]?'true':'false')) }
+function skqVer(){ const v=$('skq-ver'), lay=$('skq-lay'); lay.hidden=!GEO2; if(!GEO2){ v.textContent=''; return } const mv=DCUR.mv||1, at=DCUR.mat; v.textContent='Peta v.'+mv+(at?' · dipasang '+fmtD(at):'')+' · '+GEO2.b.length+' bidang, '+(GEO2.g||[]).length+' bangunan'+((GEO2.bk||[]).filter(k=>k.n).length?' · blok '+GEO2.bk.filter(k=>k.n).map(k=>k.n).join(', '):'')+(DCUR.mdiff?' · '+DCUR.mdiff:'')+((DCUR.mhist||[]).length?' · versi sebelumnya: '+DCUR.mhist.map(x=>'v.'+x.v).join(', '):''); document.querySelectorAll('#skq-lay [data-l]').forEach(b=>b.setAttribute('aria-pressed',SKL[b.dataset.l]?'true':'false')) }
 document.querySelectorAll('#skq-lay [data-l]').forEach(b=>b.addEventListener('click',()=>{ SKL[b.dataset.l]=!SKL[b.dataset.l]; skqVer(); skqRun() }));
 function skqRun(){ const q=T($('skq-q').value), r=$('skq-r'); let h=''; skqVer();
   $('skq-hint').textContent=SKM==='nb'?'Ketik blok-urut (006-0012, 6-12) atau nomor urut saja (12). '+(GEO2?'Bidang yang belum diinput tetap tampil selama NOP barunya ada di peta.':'Sketsa diambil dari NIB yang sudah diisi pada data tersebut.'):'Ketik nomor sertifikat (mis. M.12345 atau 12345).';
@@ -1729,12 +1732,21 @@ async function bkBuild(){
 async function bkDo(share){
   if(!records.length){toast('Belum ada data');return}
   toast('Menyiapkan cadangan...'); let r; try{r=await bkBuild()}catch(e){toast('Cadangan gagal dibuat');return}
-  const name='survey-'+dslug()+'-cadangan-'+today()+'.zip'; let done=false;
+  const hm=new Date(); const name='survey-'+dslug()+'-cadangan-'+today()+'-'+pad(hm.getHours(),2)+pad(hm.getMinutes(),2)+'-'+String(DEV||'hp').toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,14)+'.zip'; let done=false;
   if(share&&navigator.canShare&&navigator.share){ try{ const file=new File([r.blob],name,{type:'application/zip'}); if(navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:'Cadangan survey '+titleCase(DCUR.kel)}); done=true } }catch(e){ if(e&&e.name==='AbortError') return } }
   if(!done){ await saveBlob(name,r.blob); if(share) toast('Perangkat ini tidak bisa membagikan langsung. File diunduh, unggah ke Drive / Outlook secara manual.') }
   try{localStorage.setItem(lbk(),JSON.stringify({t:Date.now()}))}catch(e){} bkInfo();
   if(r.miss) toast(r.miss+' foto tidak ditemukan di perangkat dan tidak ikut dicadangkan');
 }
+function bkSummary(n,up,same,nf){ const L=['<b>'+n+'</b> data baru ditambahkan'];
+  if(up) L.push('<b>'+up+'</b> data diperbarui (versi di cadangan lebih baru)'); if(same) L.push('<b>'+same+'</b> data sudah ada, dilewati');
+  L.push(nf>=0?('<b>'+nf+'</b> foto dipulihkan'):'tanpa foto (file .json)');
+  let m=document.getElementById('bk-sum'); if(!m){ m=document.createElement('div'); m.id='bk-sum'; document.body.appendChild(m) }
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:75;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML='<div style="max-width:380px;width:100%;background:var(--bg);color:var(--ink);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:10px"><b style="font-size:16px">Impor selesai</b><ul style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px">'+L.map(x=>'<li>'+x+'</li>').join('')+'</ul><div class="hint">Total sekarang '+records.length+' data di desa '+esc(titleCase(DCUR.kel))+'.</div><button class="btn primary" type="button" id="bk-sum-x" style="padding:12px">Tutup</button></div>';
+  document.getElementById('bk-sum-x').onclick=()=>{m.style.display='none'} }
+let BKREM=-1; function bkRemind(){ try{ let last=null; try{last=JSON.parse(localStorage.getItem(lbk())||'null')}catch(e){} const fresh=last?records.filter(r=>(r.ts||0)>last.t).length:records.length;
+  if(fresh>0&&fresh%10===0&&fresh!==BKREM){ BKREM=fresh; setTimeout(()=>toast(fresh+' data belum dicadangkan. Tekan Unduh cadangan agar aman.'),2600) } }catch(e){} }
 $('b-bk').addEventListener('click',()=>bkDo(false));
 $('b-share').addEventListener('click',()=>bkDo(true));
 $('f-restore').addEventListener('change',async e=>{
@@ -1743,10 +1755,12 @@ $('f-restore').addEventListener('change',async e=>{
     if(u8[0]===0x50&&u8[1]===0x4b){ z=unzipStore(u8); if(!z['cadangan.json']) throw 0; j=JSON.parse(new TextDecoder().decode(z['cadangan.json'])) } else j=JSON.parse(new TextDecoder().decode(u8));
     const inc=Array.isArray(j)?j:j.records; if(!Array.isArray(inc)) throw 0;
     if(!Array.isArray(j)&&j.desa&&j.desa!==DCUR.id){toast('Cadangan ini untuk desa "'+j.desa+'". Pilih desa itu dulu.');return}
-    const have=new Set(records.map(r=>r.id)); let n=0,nf=0;
-    for(const r of inc){ if(r&&r.id&&!have.has(r.id)){ records.push(r); have.add(r.id); n++;
-      if(z) for(const ft of (r.fotos||[])){ const d=z['foto/'+ft.id]; if(d){ try{ const ex=await idbTx('readonly',st=>st.get(ft.id)); if(!ex){ await idbTx('readwrite',st=>st.put(new Blob([d],{type:'image/jpeg'}),ft.id)); nf++ } }catch(e){} } } } }
-    if(persistLocal()){renderData();refresh();toast(n+' data digabung'+(z?', '+nf+' foto dipulihkan':'')) }}
+    const have=new Map(records.map((r,i)=>[r.id,i])); let n=0,up=0,same=0,nf=0;
+    for(const r of inc){ if(!r||!r.id) continue; const ix=have.get(r.id); let take=false;
+      if(ix==null){ records.push(r); have.set(r.id,records.length-1); n++; take=true }
+      else { const ex=records[ix]; if((r.editedAt||r.ts||0)>(ex.editedAt||ex.ts||0)){ records[ix]=r; up++; take=true } else same++ }
+      if(take&&z) for(const ft of (r.fotos||[])){ const d=z['foto/'+ft.id]; if(d){ try{ const ex=await idbTx('readonly',st=>st.get(ft.id)); if(!ex){ await idbTx('readwrite',st=>st.put(new Blob([d],{type:'image/jpeg'}),ft.id)); nf++ } }catch(e){} } } }
+    if(persistLocal()){renderData();refresh();bkSummary(n,up,same,z?nf:-1) }}
   catch(er){toast('File cadangan tidak terbaca')}
 });
 
@@ -1788,8 +1802,8 @@ function openMg(){
   const draw=()=>{
     const cur=loadDesaList();
     box.innerHTML=`<div class="box"><div style="display:flex;justify-content:space-between;align-items:center"><h2>Tambah / ubah desa</h2><button class="btn sm" id="mg-x" type="button">Tutup</button></div>
-    <div class="it"><b>Pasang paket desa</b><div class="hint">Pilih file paket desa (.json): berisi pengaturan desa, daftar pajak lama dan peta bidang. Cukup sekali per desa; data input tidak terhapus.</div>
-      <label class="btn sm primary" style="display:inline-flex;cursor:pointer;margin-top:6px">Pilih file paket desa<input id="g-pack" type="file" accept=".json,application/json" hidden></label><div class="hint" id="g-pmsg"></div></div>
+    <div class="it"><b>Pasang paket desa</b><div class="hint">Pilih file paket desa (.json): berisi pengaturan desa, daftar pajak lama dan peta bidang. Boleh dipasang berkali-kali, misalnya satu paket per blok: peta dan data pajak digabung dengan yang sudah terpasang, bidang dengan NOP sama diperbarui. Data input tidak terhapus.</div>
+      <label class="btn sm primary" style="display:inline-flex;cursor:pointer;margin-top:6px">Pilih file paket desa<input id="g-pack" type="file" accept=".json,application/json" hidden></label><label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:6px"><input type="checkbox" id="g-rep"> Ganti seluruh peta &amp; data pajak desa ini (hapus yang lama)</label><div class="hint" id="g-pmsg"></div></div>
     <div class="hint">Atau buat desa kosong secara manual di bawah (tanpa data lama / peta).</div>
     <div class="it"><b>Desa</b>${DESAS.map(d=>`<div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(titleCase(d.kel))} · ${esc(titleCase(d.kec))} <span class="hint">${esc(d.kk)}</span></span>${d.builtin?'':`<span style="display:flex;gap:6px"><button class="btn sm" data-ed="${esc(d.id)}" type="button">Ubah</button><button class="btn sm danger" data-del="${esc(d.id)}" type="button">Hapus</button></span>`}</div>`).join('')}<div id="mg-del"></div></div>
     <div class="it"><b id="mg-ft">Tambah desa</b>
@@ -1893,101 +1907,6 @@ const db=document.querySelector('.dbar'); if(db) db.appendChild(kb);
 const o0=ld(); const sk=sess(); const su=sk&&o0.users.find(u=>u.k===sk);
 if(su){ CUSER=su.n; box.hidden=true; setTimeout(uiName,0) } else if(o0.users.length) drawLogin(); else drawReg(true);
 })();
-/* ---------- Daftar NOP baru - NIB (dari peta) ---------- */
-(function(){
-const dg=s=>String(s||'').replace(/\D/g,'');
-function rows(){
-  const g=(typeof GEO2!=='undefined'&&GEO2&&GEO2.b)?GEO2.b:[]; const done=new Set((records||[]).map(r=>dg(r.nopBaru)).filter(Boolean));
-  return g.map(b=>{ const nb=(b.nb||[]).filter(Boolean), nib=(b.n||[]).filter(Boolean);
-    const sdh=nb.length&&nb.every(x=>done.has(dg(x))); const sbg=nb.some(x=>done.has(dg(x)));
-    return {nb:nb.join(' / '),nib:nib.join(' / '),nl:(b.nl||[]).filter(Boolean).join(' / '),nm:(b.nm||[]).filter(Boolean).join(' / '),s:(b.s||[]).filter(Boolean).join(' / '),a:b.a,
-      st:!nb.length?'Belum ada NOP baru':(sdh?'Sudah diinput':(sbg?'Sebagian diinput':'Belum diinput')),multi:nb.length>1} });
-}
-function open(){
-  const R=rows(); let m=$('nibm'); if(!m){ m=document.createElement('div'); m.id='nibm'; document.body.appendChild(m) }
-  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;overflow:auto;padding:12px;display:block';
-  const cnt=k=>R.filter(r=>r.st===k).length;
-  m.innerHTML='<div style="max-width:900px;margin:0 auto;background:var(--bg);color:var(--ink);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px">'+
-   '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0;font-size:16px">Daftar NOP baru ↔ NIB</h2><button class="btn sm" id="nb-x" type="button">Tutup</button></div>'+
-   (R.length?'<div class="hint">'+R.length+' bidang dari peta · sudah diinput '+cnt('Sudah diinput')+' · belum '+cnt('Belum diinput')+' · belum ada NOP baru '+cnt('Belum ada NOP baru')+'</div>':'<div class="hint">Belum ada peta bidang terpasang untuk desa ini.</div>')+
-   '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="nb-q" placeholder="Cari NOP, NIB, nama, sertifikat..." style="flex:1;min-width:180px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit"><select id="nb-f" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit"><option value="">Semua</option><option>Belum diinput</option><option>Sudah diinput</option><option>Sebagian diinput</option><option>Belum ada NOP baru</option></select><button class="btn sm" id="nb-csv" type="button">Unduh CSV</button></div>'+
-   '<div style="overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:10px"><table id="nb-t" style="border-collapse:collapse;width:100%;font-size:12.5px"><thead><tr style="position:sticky;top:0;background:var(--surface);text-align:left"><th style="padding:6px">NOP baru</th><th>NIB</th><th>NOP lama</th><th>Nama</th><th>Sertifikat</th><th style="text-align:right">Luas m²</th><th>Status</th></tr></thead><tbody></tbody></table></div></div>';
-  const draw=()=>{ const q=$('nb-q').value.trim().toLowerCase(), f=$('nb-f').value; const L=R.filter(r=>(!f||r.st===f)&&(!q||(r.nb+' '+r.nib+' '+r.nl+' '+r.nm+' '+r.s).toLowerCase().includes(q)));
-    $('nb-t').tBodies[0].innerHTML=L.slice(0,400).map(r=>'<tr style="border-top:1px solid var(--line)"><td style="padding:6px;font-family:monospace">'+esc(r.nb||'—')+'</td><td>'+esc(r.nib||'—')+'</td><td style="font-family:monospace">'+esc(r.nl||'—')+'</td><td>'+esc(r.nm||'—')+'</td><td>'+esc(r.s||'—')+'</td><td style="text-align:right">'+(r.a!=null?Math.round(r.a):'')+'</td><td>'+esc(r.st)+(r.multi?' · NOP ganda':'')+'</td></tr>').join('')+(L.length>400?'<tr><td colspan="7" class="hint" style="padding:8px">Menampilkan 400 dari '+L.length+'. Persempit pencarian.</td></tr>':'')+(L.length?'':'<tr><td colspan="7" class="hint" style="padding:8px">Tidak ada yang cocok.</td></tr>') };
-  $('nb-q').oninput=draw; $('nb-f').onchange=draw; draw();
-  $('nb-x').onclick=()=>{m.style.display='none'};
-  $('nb-csv').onclick=()=>{ const c=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const t='﻿'+['NOP BARU','NIB','NOP LAMA','NAMA WP','SERTIFIKAT','LUAS PETA M2','STATUS'].join(',')+'\n'+R.map(r=>[r.nb,r.nib,r.nl,r.nm,r.s,r.a!=null?r.a.toFixed(2):'',r.st].map(c).join(',')).join('\n');
-    saveBlob('daftar-nop-nib-'+dslug()+'-'+today()+'.csv',new Blob([t],{type:'text/csv;charset=utf-8'})) };
-}
-window.swNibList=open;
-})();
-/* ---------- Beranda (layar awal) ---------- */
-(function(){
-const css=document.createElement('style'); css.textContent=`
-#home{position:fixed;inset:0;z-index:40;background:var(--bg);color:var(--ink);overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px 28px}
-#home .wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
-#home .hero{background:linear-gradient(135deg,#1d4ed8,#0e7490);color:#fff;border-radius:18px;padding:22px 20px;display:flex;flex-direction:column;gap:6px}
-#home .hero h1{margin:0;font-size:24px;letter-spacing:-.3px} #home .hero p{margin:0;opacity:.9;font-size:14px}
-#home .hero .dsel{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center} #home .hero select{max-width:100%;padding:8px 10px;border-radius:10px;border:0;font:inherit;font-weight:600}
-#home .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
-#home .st{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}
-#home .st b{display:block;font-size:24px;line-height:1.1} #home .st span{font-size:12px;color:var(--muted)}
-#home .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
-#home .card h2{margin:0;font-size:15px}
-#home .go{font-size:17px;padding:15px;border-radius:14px;width:100%}
-#home .acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-#home .acts .btn{padding:12px 10px}
-#home ol.flow{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;counter-reset:s}
-#home ol.flow li{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;counter-increment:s}
-#home ol.flow li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:#1d4ed8;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
-#home .warn{color:var(--warn);font-weight:600} #home .ft{font-size:12px;color:var(--muted);text-align:center}
-#home .chkl{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
-`; document.head.appendChild(css);
-const HK='sw-home-off';
-const hv=()=>{try{return localStorage.getItem(HK)==='1'}catch(e){return false}};
-function homeStats(){
-  const rs=Array.isArray(records)?records:[]; const d0=new Date(); d0.setHours(0,0,0,0);
-  let fo=0; rs.forEach(r=>{fo+=(r.fotos||[]).length});
-  let last=null; try{last=JSON.parse(localStorage.getItem(lbk())||'null')}catch(e){}
-  const fresh=last?rs.filter(r=>(r.ts||0)>last.t).length:rs.length;
-  return {n:rs.length,today:rs.filter(r=>(r.ts||0)>=d0.getTime()).length,fo,last,fresh};
-}
-function homeDraw(){
-  const h=$('home'); if(!h) return; const none=DCUR.id==='kosong'||!DESAS.some(d=>!d.builtin);
-  const s=homeStats(); const nref=DCUR.ref&&DCUR.ref.d?Object.keys(DCUR.ref.d).length:(REF&&REF.d?Object.keys(REF.d).length:0);
-  let ver=''; try{ ver=typeof shownVer==='function'?shownVer():'' }catch(e){}
-  const opts=DESAS.map(d=>'<option value="'+esc(d.id)+'"'+(d.id===DCUR.id?' selected':'')+'>'+esc(titleCase(d.kel))+(d.builtin?'':' · '+esc(titleCase(d.kec)))+'</option>').join('');
-  const bk=!s.n?'':(s.last?('Cadangan terakhir '+new Date(s.last.t).toLocaleString('id-ID')+(s.fresh?'. <span class="warn">'+s.fresh+' data baru belum dicadangkan</span>':'. Semua data sudah dicadangkan.')):'<span class="warn">Belum pernah dicadangkan ('+s.n+' data).</span>');
-  h.innerHTML='<div class="wrap"><div class="hero"><h1>Survey PBB</h1><p>Pendataan NOP baru di lapangan: input, foto, sketsa, dan cetak SPOP / LSPOP.</p>'+
-    '<div class="dsel"><span style="font-size:13px;opacity:.9">Desa aktif</span><select id="hm-desa" aria-label="Pilih desa">'+opts+'</select></div></div>'+
-    (none?'<div class="card"><h2>Mulai dari sini</h2><div class="hint">Belum ada desa. Pasang <b>paket desa</b> (.json) dari Pembuat Paket Desa: berisi pengaturan desa, daftar pajak lama dan peta bidang.</div><button class="btn primary go" id="hm-pack" type="button">Pasang paket desa</button></div>':
-    '<div class="stats"><div class="st"><b>'+s.n.toLocaleString('id-ID')+'</b><span>data terinput</span></div><div class="st"><b>'+s.today.toLocaleString('id-ID')+'</b><span>input hari ini</span></div><div class="st"><b>'+s.fo.toLocaleString('id-ID')+'</b><span>foto</span></div><div class="st"><b>'+nref.toLocaleString('id-ID')+'</b><span>NOP lama'+(ver?' · Data v.'+esc(String(ver)):'')+'</span></div></div>'+
-    '<button class="btn primary go" id="hm-go" type="button">Mulai input</button>'+
-    '<div class="acts"><button class="btn" id="hm-data" type="button">Lihat data</button><button class="btn" id="hm-bk" type="button">Unduh cadangan</button><button class="btn" id="hm-izin" type="button">📍 Izin lokasi</button><button class="btn" id="hm-mg" type="button">Kelola desa</button>'+(matchMedia('(display-mode: standalone)').matches?'':'<button class="btn" id="hm-inst" type="button">⬇ Pasang aplikasi</button>')+((typeof GEO2!=='undefined'&&GEO2&&GEO2.b&&GEO2.b.length)?'<button class="btn" id="hm-nib" type="button">Daftar NOP ↔ NIB</button>':'')+'</div>'+
-    (bk?'<div class="card"><h2>Status cadangan</h2><div class="hint">'+bk+'</div></div>':''))+
-    '<div class="card"><h2>Akun</h2><div class="hint">Masuk sebagai <b id="hm-acct">'+esc(typeof CUSER!=='undefined'?CUSER:'')+'</b></div><div class="acts"><button class="btn" id="hm-pw" type="button">Ganti kata sandi</button><button class="btn" id="hm-out" type="button">Keluar</button></div></div>'+
-    '<div class="card"><h2>Alur kerja</h2><ol class="flow"><li><span>Pilih desa, lalu <b>Mulai input</b>. Pilih jenis: baru, pecah, gabung, atau hapus.</span></li><li><span>Isi NOP, pemilik, luas, dan berkas. Data lama terisi otomatis dari daftar pajak.</span></li><li><span>Foto objek (izin lokasi untuk stempel koordinat). Cek <b>Sketsa</b> dari peta.</span></li><li><span>Cetak SPOP / LSPOP atau <b>Excel</b>. Unduh <b>cadangan</b> di akhir hari kerja.</span></li></ol></div>'+
-    '<div class="ft">Berjalan tanpa internet. Data dan foto tersimpan di perangkat ini; pindahkan ke perangkat lain lewat cadangan .zip.</div>'+
-    '<label class="chkl"><input type="checkbox" id="hm-off"'+(hv()?' checked':'')+'> Langsung ke Input saat aplikasi dibuka (lewati beranda)</label></div>';
-  const q=id=>h.querySelector('#'+id), cl=()=>{h.hidden=true; document.body.style.overflow=''};
-  if(q('hm-pw')) q('hm-pw').onclick=()=>swChangePw(); if(q('hm-out')) q('hm-out').onclick=()=>swLogout();
-  if(q('hm-inst')) q('hm-inst').onclick=()=>swInstall();
-  if(q('hm-nib')) q('hm-nib').onclick=()=>swNibList();
-  if(q('hm-go')) q('hm-go').onclick=()=>{cl(); show('input')};
-  if(q('hm-data')) q('hm-data').onclick=()=>{cl(); show('data')};
-  if(q('hm-bk')) q('hm-bk').onclick=()=>bkDo(false);
-  if(q('hm-izin')) q('hm-izin').onclick=()=>$('b-izin').click();
-  if(q('hm-mg')) q('hm-mg').onclick=()=>{ $('b-mg').click() };
-  if(q('hm-pack')) q('hm-pack').onclick=()=>{ $('b-mg').click() };
-  q('hm-desa').onchange=e=>{ openDesa(e.target.value); setTimeout(homeDraw,250) };
-  q('hm-off').onchange=e=>{ try{localStorage.setItem(HK,e.target.checked?'1':'0')}catch(x){} };
-}
-window.swHomeOpen=function(){ let h=$('home'); if(!h){ h=document.createElement('div'); h.id='home'; document.body.appendChild(h) } h.hidden=false; document.body.style.overflow='hidden'; homeDraw(); h.scrollTo(0,0) };
-window.addEventListener('load',()=>{ if(!hv()||DCUR.id==='kosong') setTimeout(swHomeOpen,60) });
-document.addEventListener('visibilitychange',()=>{ const h=$('home'); if(h&&!h.hidden&&!document.hidden) homeDraw() });
-const hb=document.createElement('button'); hb.className='btn sm'; hb.type='button'; hb.id='b-home'; hb.textContent='🏠 Beranda'; hb.onclick=()=>swHomeOpen();
-const db=document.querySelector('.dbar'); if(db) db.insertBefore(hb,db.firstChild);
-})();
 /* ---------- Pasang aplikasi ---------- */
 (function(){
 let ev=null; const e0=(typeof swEnv==='function')?null:null;
@@ -2048,6 +1967,7 @@ function loadPacks(c){
   if(typeof packGet==='function'&&!c.ref&&!c.refAsset&&c.id!=='kosong') packGet(c.id).then(p=>{ if(!p) return; if(p.ref) c.ref=p.ref; if(p.geo) c.geo=p.geo; c.hist=p.hist||[]; c.ver=p.ver||1; c.verAt=p.at||null; if(p.geo2) c.geo2=p.geo2; c.mv=p.mv||(p.geo2?1:0); c.mhist=p.mhist||[]; c.mat=p.mat||null; c.mdiff=p.mdiff||'';
     if(DCUR===c){ if(p.ref) REF=p.ref; if(p.geo){GEOD=p.geo;GEOP=null;GEON=null} if(p.geo2){GEO2=p.geo2;GEOP=null;GEON=null} renderData(); refresh() } }).catch(()=>{});
   if(c.refAsset&&!c.ref) fetch('/_blob/'+c.refAsset).then(r=>r.ok?r.json():Promise.reject()).then(j=>{c.ref=j; if(DCUR===c){REF=j;renderData();refresh()}}).catch(()=>{});
+  if(c.geo2Asset&&!c.geo2) fetch('/_blob/'+c.geo2Asset).then(r=>r.ok?r.json():Promise.reject()).then(j=>{c.geo2=j; if(DCUR===c){GEO2=j;GEOP=null;GEON=null;try{skqVer()}catch(e){}}}).catch(()=>{});
   if(c.geoAsset&&!c.geo) fetch('/_blob/'+c.geoAsset).then(r=>r.ok?r.json():Promise.reject()).then(j=>{c.geo=j; if(DCUR===c){GEOD=j;GEOP=null;GEON=null}}).catch(()=>{});
 }
 function openDesa(id){
@@ -2103,6 +2023,27 @@ let _pidb=null;
 function pidb(){return _pidb||(_pidb=new Promise((res,rej)=>{const q=indexedDB.open('sw-pack',1);q.onupgradeneeded=()=>q.result.createObjectStore('p');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}))}
 async function packPut(id,v){const d=await pidb();return new Promise((res,rej)=>{const tx=d.transaction('p','readwrite');tx.objectStore('p').put(v,id);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)})}
 async function packGet(id){const d=await pidb();return new Promise((res,rej)=>{const r=d.transaction('p','readonly').objectStore('p').get(id);r.onsuccess=()=>res(r.result||null);r.onerror=()=>rej(r.error)})}
+function pkShift(sq,dx,dy){ if(!dx&&!dy) return sq; const v=sq.split(','); v[0]=(parseInt(v[0],36)+dx).toString(36); v[1]=(parseInt(v[1],36)+dy).toString(36); return v.join(',') }
+function pkKey(b,p){ return (b.nb&&b.nb[0])||(b.n&&b.n[0]?'N'+b.n[0]:'P'+p.slice(0,18)) }
+function pkMergeGeo1(A,B){ const dx=Math.round((B.o[0]-A.o[0])*100), dy=Math.round((B.o[1]-A.o[1])*100); const seen=new Set(A.p), out=A.p.slice();
+  B.p.forEach(x=>{ const q=x.split('|'); if(q.length>=3){ const c=q[1].split(','); q[1]=(parseInt(c[0],36)+dx).toString(36)+','+(parseInt(c[1],36)+dy).toString(36); q[2]=pkShift(q[2],dx,dy) } else if(q.length===1) q[0]=pkShift(q[0],dx,dy); const t=q.join('|'); if(!seen.has(t)){ seen.add(t); out.push(t) } });
+  return {o:A.o,p:out} }
+function pkMergeGeo2(A,B){
+  const dx=Math.round((B.o[0]-A.o[0])*100), dy=Math.round((B.o[1]-A.o[1])*100), mx=B.o[0]-A.o[0], my=B.o[1]-A.o[1], sh=s=>pkShift(s,dx,dy);
+  const gA=new Map(), gB=new Map(), orderA=[];
+  A.b.forEach((b,i)=>{ const k=pkKey(b,b.p); if(!gA.has(k)){ gA.set(k,[]); orderA.push(k) } gA.get(k).push({b,i,src:'A'}) });
+  B.b.forEach((b,i)=>{ const p=sh(b.p), c=b.c.split(',').map(Number), nb2=Object.assign({},b,{p,c:(Math.round((c[0]+mx)*100)/100)+','+(Math.round((c[1]+my)*100)/100)}), k=pkKey(b,p); if(!gB.has(k)) gB.set(k,[]); gB.get(k).push({b:nb2,i,src:'B'}) });
+  const sig=a=>JSON.stringify(a.map(x=>[x.b.p,x.b.n,x.b.nl,x.b.s,x.b.nm,x.b.nb]));
+  let add=0,upd=0,keep=0; const out=[];
+  orderA.forEach(k=>{ const a=gA.get(k), b=gB.get(k); if(b&&sig(a)!==sig(b)){ upd+=b.length; b.forEach(x=>out.push(x)) } else { keep+=a.length; a.forEach(x=>out.push(x)) } });
+  gB.forEach((b,k)=>{ if(!gA.has(k)){ add+=b.length; b.forEach(x=>out.push(x)) } });
+  const bidang=[], G=[];
+  out.forEach((x,ni)=>{ const src=x.src==='A'?A:B, ids=[]; (src.b[x.i].bg||[]).forEach(gi=>{ const g=src.g&&src.g[gi]; if(!g) return; ids.push(G.length); G.push({p:x.src==='A'?g.p:sh(g.p),a:g.a,b:ni}) }); bidang.push(Object.assign({},x.b,{bg:ids})) });
+  const seenG=new Set(G.map(g=>g.p)); [[A,false],[B,true]].forEach(([src,isB])=>(src.g||[]).forEach(g=>{ if(g.b==null||g.b<0){ const p=isB?sh(g.p):g.p; if(!seenG.has(p)){ seenG.add(p); G.push({p,a:g.a,b:-1}) } } }));
+  const js=(A.j||[]).slice(), sj=new Set(js); (B.j||[]).forEach(q=>{ const t=sh(q); if(!sj.has(t)){ sj.add(t); js.push(t) } });
+  const sl=(A.sl||[]).slice(), ss=new Set(sl.map(q=>q.p)); (B.sl||[]).forEach(q=>{ const t=sh(q.p); if(!ss.has(t)){ ss.add(t); sl.push({p:t,c:q.c}) } });
+  const bn=new Set((B.bk||[]).filter(k=>k.n).map(k=>k.n)); const bk=(A.bk||[]).filter(k=>!(k.n&&bn.has(k.n))), sb=new Set(bk.map(k=>k.p)); (B.bk||[]).forEach(k=>{ const t=sh(k.p); if(!sb.has(t)){ sb.add(t); bk.push({n:k.n,p:t}) } });
+  return {add,upd,keep,g:{v:2,o:A.o,b:bidang,g:G,j:js,sl,bk,petaVer:A.petaVer||1,at:B.at||A.at}} }
 async function importPack(e){
   const f=e.target.files[0]; e.target.value=''; if(!f) return; const msg=$('g-pmsg'); msg.textContent='Membaca paket...';
   try{
@@ -2116,28 +2057,38 @@ async function importPack(e){
     const U=v=>T(v).toUpperCase();
     const doc={id,kel:U(d.kel),kec:U(d.kec)||ex.kec||'',kab:U(d.kab)||ex.kab||'',prov:U(d.prov)||ex.prov||'',kpos:T(d.kpos)||ex.kpos||'',kk:d.kk,zntDef:T(d.zntDef)||ex.zntDef||'',
       nextLama:j.ref?Math.max(+d.nextLama||1,0):(ex.nextLama||+d.nextLama||1),col:'',
-      dusun:(d.dusun||[]).map(U).filter(Boolean)}; if(!doc.dusun.length) doc.dusun=ex.dusun||[];
+      dusun:[...new Set([...(ex.dusun||[]),...(d.dusun||[]).map(U).filter(Boolean)])]};
     if(j.ref&&ex.nextLama&&ex.nextLama>doc.nextLama) doc.nextLama=ex.nextLama;
-    let diff=''; if(j.ref&&old&&old.ref&&old.ref.d){ let ad=0,ch=0; for(const k in j.ref.d){ if(!old.ref.d[k]) ad++; else if(JSON.stringify(old.ref.d[k])!==JSON.stringify(j.ref.d[k])) ch++ } let rm=0; for(const k in old.ref.d){ if(!j.ref.d[k]) rm++ } diff=' ('+ad+' NOP baru, '+ch+' berubah'+(rm?', PERHATIAN '+rm+' NOP lama tidak ada lagi di file ini; gunakan Data lama + Data terbaru di pembuat paket agar tidak hilang':'')+')' }
+    const repl=!!($('g-rep')&&$('g-rep').checked); let diff='';
     let ver=(old&&old.ver)||1, hist=(old&&old.hist)||[], at=(old&&old.at)||null, refN2=(old&&old.ref)||null, vmsg='';
     if(j.ref){
-      if(old&&old.ref&&JSON.stringify(old.ref.d)!==JSON.stringify(j.ref.d)){ hist=[...hist,{ver,at,ref:old.ref}].slice(-20); ver=ver+1; at=Date.now(); refN2=j.ref; vmsg=' Tersimpan sebagai Data v.'+ver+' (versi sebelumnya tetap bisa dilihat).' }
+      if(old&&old.ref&&old.ref.d&&!repl){
+        let ad=0,ch=0; const nd=Object.assign({},old.ref.d); for(const k in j.ref.d){ if(!old.ref.d[k]) ad++; else if(JSON.stringify(old.ref.d[k])!==JSON.stringify(j.ref.d[k])) ch++; nd[k]=j.ref.d[k] }
+        if(ad||ch){ const seen=new Set(old.ref.nb||[]), nbl=(old.ref.nb||[]).slice(); (j.ref.nb||[]).forEach(k=>{ if(!seen.has(k)){seen.add(k);nbl.push(k)} }); nbl.sort();
+          hist=[...hist,{ver,at,ref:old.ref}].slice(-20); ver=ver+1; at=Date.now(); refN2={d:nd,nb:nbl,maxNo:Math.max(old.ref.maxNo||0,j.ref.maxNo||0)};
+          const tot=Object.keys(nd).length; diff=' ('+ad+' NOP baru, '+ch+' diperbarui, '+(tot-ad-ch)+' tetap dari paket sebelumnya)'; vmsg=' Data pajak digabung jadi Data v.'+ver+'.' }
+        else vmsg=' Data pajak sama dengan Data v.'+ver+', tidak ada perubahan.' }
+      else if(old&&old.ref&&JSON.stringify(old.ref.d)!==JSON.stringify(j.ref.d)){ hist=[...hist,{ver,at,ref:old.ref}].slice(-20); ver=ver+1; at=Date.now(); refN2=j.ref; vmsg=' Data pajak diganti total jadi Data v.'+ver+' (versi sebelumnya tetap bisa dilihat).' }
       else if(!old||!old.ref){ ver=1; at=Date.now(); refN2=j.ref; vmsg=' Tersimpan sebagai Data v.1.' }
       else vmsg=' Data pajak sama dengan Data v.'+ver+', tidak ada versi baru.'
     }
     let mv=(old&&old.mv)||((old&&old.geo2)?1:0), mhist=(old&&old.mhist)||[], mat=(old&&old.mat)||null, geo2N=(old&&old.geo2)||null, mdiff=(old&&old.mdiff)||'', mmsg='';
     if(j.geo2){ const g=j.geo2, og=old&&old.geo2;
-      if(og){ const same=JSON.stringify([og.b,og.g,og.j,og.sl,og.bk])===JSON.stringify([g.b,g.g,g.j,g.sl,g.bk]);
+      if(og&&!repl){ const R=pkMergeGeo2(og,g);
+        if(R.add||R.upd){ mhist=[...mhist,{v:mv,at:mat,n:og.b.length,bg:(og.g||[]).length}].slice(-30); mv++; mat=Date.now(); geo2N=R.g;
+          mdiff='dibanding v.'+(mv-1)+': '+R.add+' bidang baru, '+R.upd+' diperbarui, '+R.keep+' tetap'; mmsg=' Peta digabung jadi Peta v.'+mv+' ('+mdiff+'; total '+geo2N.b.length+' bidang).' }
+        else mmsg=' Peta sama dengan Peta v.'+mv+', tidak ada perubahan.' }
+      else if(og){ const same=JSON.stringify([og.b,og.g,og.j,og.sl,og.bk])===JSON.stringify([g.b,g.g,g.j,g.sl,g.bk]);
         if(same) mmsg=' Peta sama dengan Peta v.'+mv+', tidak ada versi baru.';
-        else { const key=b=>(b.nb&&b.nb[0])||(b.n&&b.n[0]?'N'+b.n[0]:b.p.slice(0,12)); const om=new Map(og.b.map(b=>[key(b),b])); let ad=0,ch=0,rm=0; const nm=new Set(); g.b.forEach(b=>{ const k=key(b); nm.add(k); const x=om.get(k); if(!x) ad++; else if(x.p!==b.p||JSON.stringify([x.n,x.nl,x.s,x.nm])!==JSON.stringify([b.n,b.nl,b.s,b.nm])) ch++ }); om.forEach((b,k)=>{ if(!nm.has(k)) rm++ });
-          mdiff='dibanding v.'+mv+': '+ad+' bidang baru, '+ch+' berubah, '+rm+' hilang'; mhist=[...mhist,{v:mv,at:mat,n:og.b.length,bg:(og.g||[]).length}].slice(-30); mv++; mat=Date.now(); geo2N=g; mmsg=' Peta tersimpan sebagai Peta v.'+mv+' ('+mdiff+'; PERHATIAN: bidang yang hilang berarti NOP baru tidak ada lagi di peta).' } }
+        else { mhist=[...mhist,{v:mv,at:mat,n:og.b.length,bg:(og.g||[]).length}].slice(-30); mv++; mat=Date.now(); geo2N=g; mdiff='diganti total'; mmsg=' Peta diganti total jadi Peta v.'+mv+'.' } }
       else { mv=1; mat=Date.now(); geo2N=g; mdiff=''; mmsg=' Peta tersimpan sebagai Peta v.1.' } }
-    await packPut(id,{ref:refN2,geo:j.geo||(old&&old.geo)||null,geo2:geo2N,mv,mhist,mat,mdiff,ver,hist,at});
+    let geoN=(old&&old.geo)||null; if(j.geo){ geoN=(old&&old.geo&&!repl)?pkMergeGeo1(old.geo,j.geo):j.geo }
+    await packPut(id,{ref:refN2,geo:geoN,geo2:geo2N,mv,mhist,mat,mdiff,ver,hist,at});
     const l=loadDesaList().filter(x=>x.id!==id); l.push(doc); if(!saveDesaList(l)) return;
     const pk=await packGet(id); setDesas(l); const c=DESAS.find(x=>x.id===id); if(pk&&pk.ref) c.ref=pk.ref; if(pk&&pk.geo) c.geo=pk.geo; if(pk&&pk.geo2) c.geo2=pk.geo2; c.mv=(pk&&pk.mv)||0; c.mhist=(pk&&pk.mhist)||[]; c.mat=(pk&&pk.mat)||null; c.mdiff=(pk&&pk.mdiff)||''; c.hist=(pk&&pk.hist)||[]; c.ver=(pk&&pk.ver)||1; c.verAt=(pk&&pk.at)||null; _lc=null; GEOP=null; GEON=null; openDesa(id);
-    const nn=pk&&pk.ref?Object.keys(pk.ref.d).length:0, np=pk&&pk.geo?pk.geo.p.length:0;
-    msg.textContent='Paket '+titleCase(doc.kel)+' terpasang: '+nn+' NOP lama'+(j.ref?'':' (tidak diganti)')+', '+np+' bidang peta'+(j.geo?'':' (tidak diganti)')+'.'+vmsg+mmsg+diff; toast(j.ref&&j.geo?'Paket desa terpasang':(j.geo?'Peta bidang diperbarui':'Data pajak diperbarui'));
-    setTimeout(()=>{if(MGREDRAW)MGREDRAW(); else if(typeof openMg==='function') openMg()},50);
+    const nn=pk&&pk.ref?Object.keys(pk.ref.d).length:0, np=pk&&pk.geo2?pk.geo2.b.length:(pk&&pk.geo?pk.geo.p.length:0), bl=pk&&pk.geo2&&pk.geo2.bk?pk.geo2.bk.map(k=>k.n).filter(Boolean):[];
+    msg.textContent='Paket '+titleCase(doc.kel)+' terpasang: '+nn+' NOP lama'+(j.ref?'':' (tidak diganti)')+', '+np+' bidang peta'+(bl.length?' (blok '+bl.join(', ')+')':'')+((j.geo||j.geo2)?'':' (tidak diganti)')+'.'+vmsg+mmsg+diff; toast(j.ref&&j.geo?'Paket desa terpasang':(j.geo?'Peta bidang diperbarui':'Data pajak diperbarui'));
+    const keepMsg=msg.textContent; setTimeout(()=>{if(MGREDRAW)MGREDRAW(); else if(typeof openMg==='function') openMg(); setTimeout(()=>{const m2=$('g-pmsg'); if(m2) m2.textContent=keepMsg},40)},50);
   }catch(er){msg.textContent='Gagal: '+(er&&er.message||'file tidak terbaca')}
 }
 function setDesas(extra){
@@ -2199,6 +2150,141 @@ let MGREDRAW=null;
 $('b-mg').addEventListener('click',openMg);
 
 desaUI(); renderHapus([{n:'',lt:''}]); applySticky(); setTipe('BARU',false); renderData(); applySplit();
+/* ---------- Periksa data (sebelum cetak / akhir hari) ---------- */
+(function(){
+function collect(){
+  const out=[]; const rows=derive(records).filter(o=>o.tipe!=='HAPUS'&&!o.lama);
+  try{ geoInit() }catch(e){} const hasMap=!!(GEO2&&GEOB&&GEOB.size);
+  const nbCount=new Map(); rows.forEach(o=>{ const k=nbKey(o.nb); if(k) nbCount.set(k,(nbCount.get(k)||0)+1) });
+  rows.forEach(o=>{ const add=(lv,msg)=>out.push({o,lv,msg});
+    (o.w||[]).forEach(w=>add('w',w));
+    if(T(o.nb)){ const k=nbKey(o.nb); if(hasMap&&k&&!GEOB.has(k)) add('w','NOP baru tidak ditemukan di peta') }
+    if(!T(o.nib)) add('i','NIB belum diisi');
+    if(hasMap&&T(o.nb)){ try{ const inf=sketchInfo(o); if(inf&&!inf.missing&&inf.tg&&inf.tg.length===1&&inf.tg[0].nb.length<=1&&(inf.sib||[]).length<=1){ const lt=parseFloat(String(o.lt).replace(',','.')), pa=inf.area; if(lt>0&&pa>0){ const d=Math.abs(lt-pa); if(d>20&&d/pa>0.10) add('w','Luas input '+Math.round(lt)+' m² beda dengan peta '+Math.round(pa)+' m²') } } }catch(e){} }
+  });
+  return out;
+}
+function open(){
+  const P=collect(); const by={e:[],w:[],i:[]}; P.forEach(p=>by[p.lv].push(p));
+  let m=document.getElementById('chkm'); if(!m){ m=document.createElement('div'); m.id='chkm'; document.body.appendChild(m) }
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;overflow:auto;padding:12px;display:block';
+  const nrec=derive(records).filter(o=>o.tipe!=='HAPUS'&&!o.lama).length;
+  const grp=(lv,title,color)=>{ if(!by[lv].length) return ''; const g={}; by[lv].forEach(p=>{ const k=p.msg.replace(/\\d+/g,'#'); (g[k]=g[k]||[]).push(p) });
+    return '<div style="border:1px solid var(--line);border-left:5px solid '+color+';border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px"><b style="color:'+color+'">'+title+' ('+by[lv].length+')</b>'+Object.values(g).map(a=>'<details><summary style="cursor:pointer">'+esc(a[0].msg.replace(/\\d+/g,x=>x))+(a.length>1?' · '+a.length+' data':'')+'</summary><div style="display:flex;flex-direction:column;gap:4px;margin-top:6px">'+a.slice(0,60).map(p=>'<div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px"><span><b>'+esc(p.o.nama||'(tanpa nama)')+'</b> · <span style="font-family:monospace">'+esc(p.o.nb||'—')+'</span>'+(a.length>1?' · '+esc(p.msg):'')+'</span><button class="btn sm" type="button" data-q="'+esc(p.o.nb||p.o.nama||'')+'">Buka</button></div>').join('')+(a.length>60?'<div class="hint">+'+(a.length-60)+' lainnya</div>':'')+'</div></details>').join('')+'</div>' };
+  m.innerHTML='<div style="max-width:720px;margin:0 auto;background:var(--bg);color:var(--ink);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-size:16px">Periksa data</h2><button class="btn sm" id="ck-x" type="button">Tutup</button></div>'+
+   '<div class="hint">'+nrec+' data diperiksa. '+(by.e.length+by.w.length?('<b style="color:#c62828">'+by.e.length+' kesalahan</b>, <b style="color:#b26a00">'+by.w.length+' perlu dicek</b>, '+by.i.length+' catatan.'):'<b style="color:#2e7d32">Tidak ada kesalahan atau peringatan.</b> '+by.i.length+' catatan.')+'</div>'+
+   grp('e','Kesalahan','#c62828')+grp('w','Perlu dicek','#b26a00')+grp('i','Catatan (boleh diabaikan)','#56698a')+
+   (P.length?'':'<div class="hint">Semua data lolos pemeriksaan.</div>')+'<div class="hint">Pemeriksaan hanya membaca data. Tidak ada yang diubah. Tekan Buka untuk mencari datanya di tab Data.</div></div>';
+  m.querySelector('#ck-x').onclick=()=>{m.style.display='none'};
+  m.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{ m.style.display='none'; const h=document.getElementById('home'); if(h&&!h.hidden){h.hidden=true;document.body.style.overflow=''} show('data'); try{ setViewMode(false) }catch(e){} $('q').value=b.dataset.q; $('q').dispatchEvent(new Event('input')); renderData() });
+}
+window.swCheck=open;
+})();
+
+/* ---------- Daftar NOP baru - NIB (dari peta) ---------- */
+(function(){
+const dg=s=>String(s||'').replace(/\D/g,'');
+function rows(){
+  const g=(typeof GEO2!=='undefined'&&GEO2&&GEO2.b)?GEO2.b:[]; const done=new Set((records||[]).map(r=>dg(r.nopBaru)).filter(Boolean));
+  return g.map(b=>{ const nb=(b.nb||[]).filter(Boolean), nib=(b.n||[]).filter(Boolean);
+    const sdh=nb.length&&nb.every(x=>done.has(dg(x))); const sbg=nb.some(x=>done.has(dg(x)));
+    return {nb:nb.join(' / '),nib:nib.join(' / '),nl:(b.nl||[]).filter(Boolean).join(' / '),nm:(b.nm||[]).filter(Boolean).join(' / '),s:(b.s||[]).filter(Boolean).join(' / '),a:b.a,
+      st:!nb.length?'Belum ada NOP baru':(sdh?'Sudah diinput':(sbg?'Sebagian diinput':'Belum diinput')),multi:nb.length>1} });
+}
+function open(){
+  const R=rows(); let m=$('nibm'); if(!m){ m=document.createElement('div'); m.id='nibm'; document.body.appendChild(m) }
+  m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:70;overflow:auto;padding:12px;display:block';
+  const cnt=k=>R.filter(r=>r.st===k).length;
+  m.innerHTML='<div style="max-width:900px;margin:0 auto;background:var(--bg);color:var(--ink);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px">'+
+   '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2 style="margin:0;font-size:16px">Daftar NOP baru ↔ NIB</h2><button class="btn sm" id="nb-x" type="button">Tutup</button></div>'+
+   (R.length?'<div class="hint">'+R.length+' bidang dari peta · sudah diinput '+cnt('Sudah diinput')+' · belum '+cnt('Belum diinput')+' · belum ada NOP baru '+cnt('Belum ada NOP baru')+'</div>':'<div class="hint">Belum ada peta bidang terpasang untuk desa ini.</div>')+
+   '<div style="display:flex;gap:8px;flex-wrap:wrap"><input id="nb-q" placeholder="Cari NOP, NIB, nama, sertifikat..." style="flex:1;min-width:180px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit"><select id="nb-f" style="padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit"><option value="">Semua</option><option>Belum diinput</option><option>Sudah diinput</option><option>Sebagian diinput</option><option>Belum ada NOP baru</option></select><button class="btn sm" id="nb-csv" type="button">Unduh CSV</button></div>'+
+   '<div style="overflow:auto;max-height:65vh;border:1px solid var(--line);border-radius:10px"><table id="nb-t" style="border-collapse:collapse;width:100%;font-size:12.5px"><thead><tr style="position:sticky;top:0;background:var(--surface);text-align:left"><th style="padding:6px">NOP baru</th><th>NIB</th><th>NOP lama</th><th>Nama</th><th>Sertifikat</th><th style="text-align:right">Luas m²</th><th>Status</th></tr></thead><tbody></tbody></table></div></div>';
+  const draw=()=>{ const q=$('nb-q').value.trim().toLowerCase(), f=$('nb-f').value; const L=R.filter(r=>(!f||r.st===f)&&(!q||(r.nb+' '+r.nib+' '+r.nl+' '+r.nm+' '+r.s).toLowerCase().includes(q)));
+    $('nb-t').tBodies[0].innerHTML=L.slice(0,400).map(r=>'<tr style="border-top:1px solid var(--line)"><td style="padding:6px;font-family:monospace">'+esc(r.nb||'—')+'</td><td>'+esc(r.nib||'—')+'</td><td style="font-family:monospace">'+esc(r.nl||'—')+'</td><td>'+esc(r.nm||'—')+'</td><td>'+esc(r.s||'—')+'</td><td style="text-align:right">'+(r.a!=null?Math.round(r.a):'')+'</td><td>'+esc(r.st)+(r.multi?' · NOP ganda':'')+'</td></tr>').join('')+(L.length>400?'<tr><td colspan="7" class="hint" style="padding:8px">Menampilkan 400 dari '+L.length+'. Persempit pencarian.</td></tr>':'')+(L.length?'':'<tr><td colspan="7" class="hint" style="padding:8px">Tidak ada yang cocok.</td></tr>') };
+  $('nb-q').oninput=draw; $('nb-f').onchange=draw; draw();
+  $('nb-x').onclick=()=>{m.style.display='none'};
+  $('nb-csv').onclick=()=>{ const c=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"'; const t='﻿'+['NOP BARU','NIB','NOP LAMA','NAMA WP','SERTIFIKAT','LUAS PETA M2','STATUS'].join(',')+'\n'+R.map(r=>[r.nb,r.nib,r.nl,r.nm,r.s,r.a!=null?r.a.toFixed(2):'',r.st].map(c).join(',')).join('\n');
+    saveBlob('daftar-nop-nib-'+dslug()+'-'+today()+'.csv',new Blob([t],{type:'text/csv;charset=utf-8'})) };
+}
+window.swNibList=open;
+})();
+
+/* ---------- Beranda (layar awal) ---------- */
+(function(){
+const css=document.createElement('style'); css.textContent=`
+#home{position:fixed;inset:0;z-index:40;background:var(--bg);color:var(--ink);overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px 28px}
+#home .wrap{margin:0 auto;display:grid;gap:14px}
+#home.hp .wrap{width:100%;max-width:480px;grid-template-columns:1fr}
+#home.pc .wrap{width:960px;min-width:960px;grid-template-columns:1fr 1fr;align-items:start}
+#home.pc .wrap>.hero,#home.pc .wrap>.stats,#home.pc .wrap>.go,#home.pc .wrap>.acts,#home.pc .wrap>.bkc,#home.pc .wrap>.ft,#home.pc .wrap>.chkl,#home.pc .wrap>.mulai{grid-column:1/-1}
+#home.pc .hero{padding:30px 32px} #home.pc .hero h1{font-size:30px} #home.pc .hero p{font-size:15px}
+#home .hero{background:linear-gradient(135deg,#1d4ed8,#0e7490);color:#fff;border-radius:18px;padding:22px 20px;display:flex;flex-direction:column;gap:6px}
+#home .hero h1{margin:0;font-size:24px;letter-spacing:-.3px} #home .hero p{margin:0;opacity:.9;font-size:14px}
+#home .hero .dsel{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center} #home .hero select{max-width:100%;padding:8px 10px;border-radius:10px;border:0;font:inherit;font-weight:600}
+#home .stats{display:grid;gap:10px} #home.hp .stats{grid-template-columns:1fr 1fr} #home.pc .stats{grid-template-columns:repeat(4,1fr)}
+#home .st{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px}
+#home .st b{display:block;font-size:24px;line-height:1.1} #home .st span{font-size:12px;color:var(--muted)}
+#home .card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:8px}
+#home .card h2{margin:0;font-size:15px}
+#home .go{font-size:17px;padding:15px;border-radius:14px;width:100%}
+#home .acts{display:grid;gap:8px} #home.hp .acts{grid-template-columns:1fr 1fr} #home.pc .acts{display:flex;flex-wrap:wrap} #home.pc .acts .btn{flex:1 1 170px}
+#home .acts .btn{padding:12px 10px}
+#home ol.flow{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px;counter-reset:s}
+#home ol.flow li{display:flex;gap:10px;align-items:flex-start;font-size:13.5px;counter-increment:s}
+#home ol.flow li::before{content:counter(s);flex:none;width:24px;height:24px;border-radius:50%;background:#1d4ed8;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+#home .warn{color:var(--warn);font-weight:600} #home .ft{font-size:12px;color:var(--muted);text-align:center}
+#home .chkl{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+`; document.head.appendChild(css);
+const HK='sw-home-off';
+const hv=()=>{try{return localStorage.getItem(HK)==='1'}catch(e){return false}};
+function homeStats(){
+  const rs=Array.isArray(records)?records:[]; const d0=new Date(); d0.setHours(0,0,0,0);
+  let fo=0; rs.forEach(r=>{fo+=(r.fotos||[]).length});
+  let last=null; const hasBk=typeof lbk==='function'; try{ if(hasBk) last=JSON.parse(localStorage.getItem(lbk())||'null') }catch(e){}
+  const fresh=!hasBk?0:(last?rs.filter(r=>(r.ts||0)>last.t).length:rs.length);
+  return {hasBk,n:rs.length,today:rs.filter(r=>(r.ts||0)>=d0.getTime()).length,fo,last,fresh};
+}
+function homeDraw(){
+  const h=$('home'); if(!h) return; const none=(typeof swChangePw==='function')&&(DCUR.id==='kosong'||!DESAS.some(d=>!d.builtin));
+  const s=homeStats(); const nref=DCUR.ref&&DCUR.ref.d?Object.keys(DCUR.ref.d).length:(REF&&REF.d?Object.keys(REF.d).length:0);
+  let ver=''; try{ ver=typeof shownVer==='function'?shownVer():'' }catch(e){}
+  const opts=DESAS.map(d=>'<option value="'+esc(d.id)+'"'+(d.id===DCUR.id?' selected':'')+'>'+esc(titleCase(d.kel))+(d.builtin?'':' · '+esc(titleCase(d.kec)))+'</option>').join('');
+  const bk=(!s.n||!s.hasBk)?'':(s.last?('Cadangan terakhir '+new Date(s.last.t).toLocaleString('id-ID')+(s.fresh?'. <span class="warn">'+s.fresh+' data baru belum dicadangkan</span>':'. Semua data sudah dicadangkan.')):'<span class="warn">Belum pernah dicadangkan ('+s.n+' data).</span>');
+  h.innerHTML='<div class="wrap"><div class="hero"><h1>Survey PBB</h1><p>Pendataan NOP baru di lapangan: input, foto, sketsa, dan cetak SPOP / LSPOP.</p>'+
+    '<div class="dsel"><span style="font-size:13px;opacity:.9">Desa aktif</span><select id="hm-desa" aria-label="Pilih desa">'+opts+'</select></div></div>'+
+    (none?'<div class="card mulai"><h2>Mulai dari sini</h2><div class="hint">Belum ada desa. Pasang <b>paket desa</b> (.json) dari Pembuat Paket Desa: berisi pengaturan desa, daftar pajak lama dan peta bidang.</div><button class="btn primary go" id="hm-pack" type="button">Pasang paket desa</button></div>':
+    '<div class="stats"><div class="st"><b>'+s.n.toLocaleString('id-ID')+'</b><span>data terinput</span></div><div class="st"><b>'+s.today.toLocaleString('id-ID')+'</b><span>input hari ini</span></div><div class="st"><b>'+s.fo.toLocaleString('id-ID')+'</b><span>foto</span></div><div class="st"><b>'+nref.toLocaleString('id-ID')+'</b><span>NOP lama'+(ver?' · Data v.'+esc(String(ver)):'')+'</span></div></div>'+
+    '<button class="btn primary go" id="hm-go" type="button">Mulai input</button>'+
+    '<div class="acts"><button class="btn" id="hm-data" type="button">Lihat data</button><button class="btn" id="hm-chk" type="button">Periksa data</button>'+(($('b-bk')||$('b-obk'))?'<button class="btn" id="hm-bk" type="button">Unduh cadangan</button>':'')+'<button class="btn" id="hm-izin" type="button">📍 Izin lokasi</button><button class="btn" id="hm-mg" type="button">Kelola desa</button>'+((typeof swInstall!=='function'||matchMedia('(display-mode: standalone)').matches)?'':'<button class="btn" id="hm-inst" type="button">⬇ Pasang aplikasi</button>')+((typeof GEO2!=='undefined'&&GEO2&&GEO2.b&&GEO2.b.length)?'<button class="btn" id="hm-nib" type="button">Daftar NOP ↔ NIB</button>':'')+'</div>'+
+    (bk?'<div class="card bkc"><h2>Status cadangan</h2><div class="hint">'+bk+'</div></div>':''))+
+    (typeof swChangePw==='function'?'<div class="card ak"><h2>Akun</h2><div class="hint">Masuk sebagai <b id="hm-acct">'+esc(typeof CUSER!=='undefined'?CUSER:'')+'</b></div><div class="acts"><button class="btn" id="hm-pw" type="button">Ganti kata sandi</button><button class="btn" id="hm-out" type="button">Keluar</button></div></div>':'')+
+    '<div class="card fl"><h2>Alur kerja</h2><ol class="flow"><li><span>Pilih desa, lalu <b>Mulai input</b>. Pilih jenis: baru, pecah, gabung, atau hapus.</span></li><li><span>Isi NOP, pemilik, luas, dan berkas. Data lama terisi otomatis dari daftar pajak.</span></li><li><span>Foto objek (izin lokasi untuk stempel koordinat). Cek <b>Sketsa</b> dari peta.</span></li><li><span>Cetak SPOP / LSPOP atau <b>Excel</b>. Unduh <b>cadangan</b> di akhir hari kerja.</span></li></ol></div>'+
+    '<div class="ft">'+(typeof lbk==='function'?'Berjalan tanpa internet. Data dan foto tersimpan di perangkat ini; pindahkan ke perangkat lain lewat cadangan .zip.':'Data tersimpan bersama di server dan terlihat di semua perangkat.')+'</div>'+
+    '<label class="chkl"><input type="checkbox" id="hm-off"'+(hv()?' checked':'')+'> Langsung ke Input saat aplikasi dibuka (lewati beranda)</label></div>';
+  const q=id=>h.querySelector('#'+id), cl=()=>{h.hidden=true; document.body.style.overflow=''};
+  if(q('hm-pw')) q('hm-pw').onclick=()=>swChangePw(); if(q('hm-out')) q('hm-out').onclick=()=>swLogout();
+  if(q('hm-inst')) q('hm-inst').onclick=()=>swInstall();
+  if(q('hm-nib')) q('hm-nib').onclick=()=>swNibList();
+  if(q('hm-chk')) q('hm-chk').onclick=()=>swCheck();
+  if(q('hm-go')) q('hm-go').onclick=()=>{cl(); show('input')};
+  if(q('hm-data')) q('hm-data').onclick=()=>{cl(); show('data')};
+  if(q('hm-bk')) q('hm-bk').onclick=()=>{ const b=$('b-bk')||$('b-obk'); if(b) b.click() };
+  if(q('hm-izin')) q('hm-izin').onclick=()=>$('b-izin').click();
+  if(q('hm-mg')) q('hm-mg').onclick=()=>{ $('b-mg').click() };
+  if(q('hm-pack')) q('hm-pack').onclick=()=>{ $('b-mg').click() };
+  q('hm-desa').onchange=e=>{ openDesa(e.target.value); setTimeout(homeDraw,250) };
+  q('hm-off').onchange=e=>{ try{localStorage.setItem(HK,e.target.checked?'1':'0')}catch(x){} };
+}
+const DEVKIND=(()=>{ try{ const ua=navigator.userAgent||''; const mob=/Android|iPhone|iPad|iPod|Mobile/i.test(ua)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1); const small=matchMedia('(pointer:coarse)').matches&&Math.min(screen.width,screen.height)<900; return (mob||small)?'hp':'pc' }catch(e){ return 'pc' } })();
+window.swDevKind=DEVKIND;
+window.swHomeOpen=function(){ let h=$('home'); if(!h){ h=document.createElement('div'); h.id='home'; h.className=DEVKIND; document.body.appendChild(h) } h.hidden=false; document.body.style.overflow='hidden'; homeDraw(); h.scrollTo(0,0) };
+window.addEventListener('load',()=>{ if(!hv()||DCUR.id==='kosong') setTimeout(swHomeOpen,60) });
+document.addEventListener('visibilitychange',()=>{ const h=$('home'); if(h&&!h.hidden&&!document.hidden) homeDraw() });
+const hb=document.createElement('button'); hb.className='btn sm'; hb.type='button'; hb.id='b-home'; hb.textContent='🏠 Beranda'; hb.onclick=()=>swHomeOpen();
+const db=document.querySelector('.dbar'); if(db) db.insertBefore(hb,db.firstChild);
+})();
+
 /* ===== Upgrade tampilan: ikon, progres, loncat bagian, GPS, draf otomatis ===== */
 const SW_ICONS={'Jenis input':'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
  'Lokasi objek':'<path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2.5"/>',
